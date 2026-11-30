@@ -190,6 +190,7 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 /* Group origin badges in bracket */
 .bracket-group-badge{font-family:'DM Mono',monospace;font-size:10px;padding:1px 5px;border-radius:3px;background:var(--surface2);color:var(--text3);border:1px solid var(--border);margin-left:4px;white-space:nowrap;flex-shrink:0;font-weight:600}
 .bracket-slot.winner-slot .bracket-group-badge{background:var(--accent-dim2);color:var(--accent);border-color:var(--border2)}
+.bracket-rank-badge{margin-left:2px;background:var(--accent-dim);color:var(--accent);border-color:var(--border2)}
 
 /* Team name + group badge inside bracket slots */
 .bracket-team-name{display:flex;align-items:center;gap:4px;min-width:0;flex:1 1 auto}

@@ -53,8 +53,12 @@ export function ScoreModal() {
   const handleSubmit = () => {
     const collected: { scoreA: number; scoreB: number }[] = []
     for (let i = 0; i < bestOf; i++) {
-      if (games[i]?.a === '' || games[i]?.b === '') continue
-      collected.push({ scoreA: parseInt(games[i].a) || 0, scoreB: parseInt(games[i].b) || 0 })
+      const a = games[i]?.a ?? ''
+      const b = games[i]?.b ?? ''
+      // Both sides blank means the game wasn't played: skip it. If only one side
+      // is filled in, treat the missing side as 0.
+      if (a === '' && b === '') continue
+      collected.push({ scoreA: parseInt(a) || 0, scoreB: parseInt(b) || 0 })
     }
     // Nothing entered and nothing saved yet: just close instead of writing an
     // empty "score updated" entry to the history.
@@ -108,7 +112,7 @@ export function ScoreModal() {
               <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 4, minHeight: 13 }}>
                 {res === 0 && <span style={{ color: 'var(--accent)' }}>✓ {tA?.name} wins this game</span>}
                 {res === 1 && <span style={{ color: 'var(--accent)' }}>✓ {tB?.name} wins this game</span>}
-                {res === -1 && games[i] && games[i].a !== '' && <span>In progress ({games[i].a}–{games[i].b})</span>}
+                {res === -1 && games[i] && (games[i].a !== '' || games[i].b !== '') && <span>In progress ({games[i].a || 0}–{games[i].b || 0})</span>}
               </div>
             </div>
           )

@@ -110,13 +110,29 @@ export function BracketPage() {
     </div>
   )
 
+  // Where each team finished inside its group, shown next to the group badge.
+  const groupRanks = new Map<number, number>()
+  groups.forEach((_, gi) => {
+    computeStandings(gi, state).forEach((s, i) => groupRanks.set(s.team.id, i + 1))
+  })
+
   const groupBadge = (team: Team | null | undefined) => {
     if (!team || team.isBye) return null
     const gi = bracketSeedGroups[team.id]
     if (gi === undefined) return null
     const g = groups[gi]
     if (!g) return null
-    return <span className="bracket-group-badge">{g.name}</span>
+    const rank = groupRanks.get(team.id)
+    return (
+      <>
+        <span className="bracket-group-badge">{g.name}</span>
+        {rank !== undefined && (
+          <span className="bracket-group-badge bracket-rank-badge" title={`Finished #${rank} in ${g.name}`}>
+            #{rank}
+          </span>
+        )}
+      </>
+    )
   }
 
   const getScore = (match: typeof bracketMatches[0], side: 'A' | 'B'): string => {
