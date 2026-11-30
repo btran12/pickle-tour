@@ -3,6 +3,7 @@ import { useTournament } from '../../context/TournamentContext'
 import { useConfirm } from '../../context/ConfirmContext'
 import { SKILL_LABELS, S_CONSTRAINTS } from '../../types'
 import { getTeamDisplayName } from '../../utils/scoring'
+import { GroupCountRecommendation } from '../shared/GroupCountRecommendation'
 import type { Team } from '../../types'
 
 export function GroupsPage() {
@@ -48,6 +49,7 @@ export function GroupsPage() {
             ? 'Locked — round robin has already started'
             : 'Changing the count reshapes the groups. Use Reassign to redistribute teams.'}
         </div>
+        <GroupCountRecommendation disabled={stageStarted} />
       </div>
       <div className="num-control" aria-label="Number of groups">
         <button

@@ -2,6 +2,7 @@ import { useTournament } from '../../context/TournamentContext'
 import { useConfirm } from '../../context/ConfirmContext'
 import { ToggleGroup } from '../shared/ToggleGroup'
 import { NumControl } from '../shared/NumControl'
+import { GroupCountRecommendation } from '../shared/GroupCountRecommendation'
 import { DEFAULT_STAGE_SCORING } from '../../types'
 import type { TournamentType, BracketMethod, Settings, StageKey } from '../../types'
 
@@ -67,6 +68,7 @@ export function SetupPage() {
               </div>
               <NumControl settingKey="numGroups" disabled={groupsLocked} />
             </div>
+            <GroupCountRecommendation disabled={groupsLocked} />
             <div className="setting-item">
               <div>
                 <div className="setting-label">Teams Advancing per Group</div>
