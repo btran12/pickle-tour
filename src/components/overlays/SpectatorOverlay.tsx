@@ -14,6 +14,27 @@ function useClock() {
   return time
 }
 
+const VIEW_MODES = ['all', 'standings', 'bracket', 'upcoming', 'results', 'rotate'] as const
+type ViewMode = typeof VIEW_MODES[number]
+const SECTION_MODES = ['standings', 'bracket', 'upcoming', 'results'] as const
+type SectionMode = typeof SECTION_MODES[number]
+
+const VIEW_TABS: { id: ViewMode; label: string; icon: string }[] = [
+  { id: 'all', label: 'All', icon: '▦' },
+  { id: 'standings', label: 'Standings', icon: '📊' },
+  { id: 'bracket', label: 'Bracket', icon: '🏆' },
+  { id: 'upcoming', label: 'On Court', icon: '⚡' },
+  { id: 'results', label: 'Results', icon: '✅' },
+  { id: 'rotate', label: 'Auto', icon: '🔄' },
+]
+
+function isViewMode(v: string | null): v is ViewMode {
+  return !!v && (VIEW_MODES as readonly string[]).includes(v)
+}
+
+const VIEW_MODE_KEY = 'picklebracket.spectatorViewMode'
+const ROTATE_SECS_KEY = 'picklebracket.spectatorRotateSecs'
+
 interface Props {
   forceOpen?: boolean
   onClose?: () => void
@@ -24,6 +45,44 @@ export function SpectatorOverlay({ forceOpen, onClose }: Props) {
   const now = useClock()
   const { role, tournamentId, tournamentName, bracketRounds, bracketSeedGroups, groups,
     thirdPlaceMatch, rrMatches, schedule, courts, settings } = state
+
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    const saved = localStorage.getItem(VIEW_MODE_KEY)
+    return isViewMode(saved) ? saved : 'all'
+  })
+  const [rotateSecs, setRotateSecs] = useState<number>(() => {
+    const saved = Number(localStorage.getItem(ROTATE_SECS_KEY))
+    return Number.isFinite(saved) && saved >= 3 ? saved : 15
+  })
+  const [rotateIdx, setRotateIdx] = useState(0)
+
+  useEffect(() => {
+    localStorage.setItem(VIEW_MODE_KEY, viewMode)
+  }, [viewMode])
+
+  useEffect(() => {
+    localStorage.setItem(ROTATE_SECS_KEY, String(rotateSecs))
+  }, [rotateSecs])
+
+  // Advance the auto-rotating view through each section on an interval.
+  useEffect(() => {
+    if (viewMode !== 'rotate') return
+    const id = setInterval(() => {
+      setRotateIdx(i => (i + 1) % SECTION_MODES.length)
+    }, rotateSecs * 1000)
+    return () => clearInterval(id)
+  }, [viewMode, rotateSecs])
+
+  const activeSection: SectionMode | null = viewMode === 'rotate'
+    ? SECTION_MODES[rotateIdx]
+    : viewMode === 'all' ? null : viewMode
+  const showAll = viewMode === 'all'
+  const show = (section: SectionMode) => showAll || activeSection === section
+
+  const selectView = (mode: ViewMode) => {
+    setViewMode(mode)
+    if (mode === 'rotate') setRotateIdx(0)
+  }
 
   // Show when forced (viewer role) OR when admin clicks 📺 Live
   // The 📺 button just navigates to bracket page, not this overlay in the React version
@@ -99,6 +158,46 @@ export function SpectatorOverlay({ forceOpen, onClose }: Props) {
         </div>
       </div>
 
+      {/* Viewer view options */}
+      <div className="spectator-viewbar no-print">
+        <span className="spectator-viewbar-label">View</span>
+        <div className="spectator-viewtabs" role="tablist" aria-label="View options">
+          {VIEW_TABS.map(tab => (
+            <button
+              key={tab.id}
+              role="tab"
+              aria-selected={viewMode === tab.id}
+              className={`spectator-viewtab${viewMode === tab.id ? ' active' : ''}`}
+              onClick={() => selectView(tab.id)}
+            >
+              <span aria-hidden="true">{tab.icon}</span>
+              <span>{tab.label}</span>
+              {tab.id === 'rotate' && viewMode === 'rotate' && (
+                <span className="spectator-viewtab-current">
+                  {VIEW_TABS.find(t => t.id === activeSection)?.label}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+        {viewMode === 'rotate' && (
+          <label className="spectator-rotate">
+            <span>Rotate every</span>
+            <input
+              type="number"
+              min={3}
+              max={600}
+              value={rotateSecs}
+              onChange={e => {
+                const next = Math.round(Number(e.target.value))
+                if (Number.isFinite(next)) setRotateSecs(Math.min(600, Math.max(3, next)))
+              }}
+            />
+            <span>sec</span>
+          </label>
+        )}
+      </div>
+
       {/* Champion banner */}
       {champ && (
         <div className="spectator-champion" style={{ background: 'var(--accent-dim)', borderBottom: '1px solid var(--border2)', padding: '10px 20px', fontSize: 14, fontWeight: 600, color: 'var(--accent)', textAlign: 'center' }}>
@@ -106,10 +205,11 @@ export function SpectatorOverlay({ forceOpen, onClose }: Props) {
         </div>
       )}
 
-      {/* 4-panel grid */}
-      <div className="spectator-panels" style={{ gap: 1, background: 'var(--border)', overflow: 'visible' }}>
+      {/* 4-panel grid (or a single focused section) */}
+      <div className={`spectator-panels${activeSection ? ' spectator-panels-single' : ''}`} style={{ gap: 1, background: 'var(--border)', overflow: 'visible' }}>
 
         {/* Panel 1: Standings */}
+        {show('standings') && (
         <Panel title="📊 Standings" accent="var(--blue)">
           {Object.keys(rrMatches).length ? (
             <>
@@ -153,8 +253,10 @@ export function SpectatorOverlay({ forceOpen, onClose }: Props) {
             <div style={{ color: 'var(--text3)', fontSize: 15 }}>No round robin data yet</div>
           )}
         </Panel>
+        )}
 
         {/* Panel 2: Bracket */}
+        {show('bracket') && (
         <Panel title="🏆 Bracket" accent="var(--gold)">
           {bracketRounds.length ? (
             <div className="spectator-bracket-scroll">
@@ -210,8 +312,10 @@ export function SpectatorOverlay({ forceOpen, onClose }: Props) {
             <div style={{ color: 'var(--text3)', fontSize: 15 }}>Bracket not generated yet</div>
           )}
         </Panel>
+        )}
 
         {/* Panel 3: Upcoming */}
+        {show('upcoming') && (
         <Panel title="⚡ On Court / Upcoming" accent="var(--accent)">
           {pending.length ? (
             pending.map(m => {
@@ -256,8 +360,10 @@ export function SpectatorOverlay({ forceOpen, onClose }: Props) {
             <div style={{ color: 'var(--text3)', fontSize: 15 }}>No upcoming matches</div>
           )}
         </Panel>
+        )}
 
         {/* Panel 4: Recent Results */}
+        {show('results') && (
         <Panel title="✅ Recent Results" accent="var(--text2)">
           {done.length ? (
             done.map(m => {
@@ -325,6 +431,7 @@ export function SpectatorOverlay({ forceOpen, onClose }: Props) {
             <div style={{ color: 'var(--text3)', fontSize: 13 }}>No completed matches yet</div>
           )}
         </Panel>
+        )}
       </div>
     </div>
   )
