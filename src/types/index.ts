@@ -114,6 +114,8 @@ export interface Settings {
   thirdBestOf: number
   numGroups: number
   matchDuration: number
+  /** Wall-clock time ("HH:MM") the first wave of matches starts. */
+  startTime: string
 }
 
 export type TournamentType = 'singles' | 'doubles'

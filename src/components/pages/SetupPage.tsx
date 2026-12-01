@@ -1,5 +1,6 @@
 import { useTournament } from '../../context/TournamentContext'
 import { useConfirm } from '../../context/ConfirmContext'
+import { useModal } from '../../context/ModalContext'
 import { ToggleGroup } from '../shared/ToggleGroup'
 import { NumControl } from '../shared/NumControl'
 import { GroupCountRecommendation } from '../shared/GroupCountRecommendation'
@@ -8,8 +9,9 @@ import type { TournamentType, BracketMethod, Settings, StageKey } from '../../ty
 
 export function SetupPage() {
   const { state, dispatch } = useTournament()
+  const { openAddCourt } = useModal()
   const confirm = useConfirm()
-  const { tournamentName, tType, bMethod, teams, players } = state
+  const { tournamentName, tType, bMethod, teams, players, courts, settings } = state
   const groupsLocked = Object.keys(state.rrMatches).length > 0 || state.bracketRounds.length > 0
 
   return (
@@ -101,12 +103,58 @@ export function SetupPage() {
           </div>
 
           <div className="card">
+            <div className="card-title">Courts</div>
+            {courts.length === 0 ? (
+              <div className="setting-desc">No courts yet — add at least one so matches can be assigned.</div>
+            ) : (
+              courts.map(c => (
+                <div
+                  key={c.id}
+                  className="flex-row flex-between"
+                  style={{ padding: '4px 0', borderBottom: '1px solid var(--border)', fontSize: 13 }}
+                >
+                  <span style={{ color: 'var(--purple)' }}>{c.name}</span>
+                  <button
+                    className="btn btn-ghost btn-sm no-print"
+                    onClick={() => dispatch({ type: 'REMOVE_COURT', id: c.id })}
+                  >✕</button>
+                </div>
+              ))
+            )}
+            <div style={{ marginTop: 10 }}>
+              <button className="btn btn-outline btn-sm no-print" onClick={openAddCourt}>+ Add Court</button>
+            </div>
+          </div>
+
+          <div className="card">
             <div className="card-title">Court Schedule</div>
+            <div className="setting-item">
+              <div>
+                <div className="setting-label">Start Time</div>
+                <div className="setting-desc">First wave of matches begins</div>
+              </div>
+              <input
+                type="time"
+                value={settings.startTime}
+                onChange={e => dispatch({ type: 'SET_SETTING', key: 'startTime', value: e.target.value })}
+              />
+            </div>
             <div className="setting-item">
               <div>
                 <div className="setting-label">Match Duration (min)</div>
               </div>
               <NumControl settingKey="matchDuration" />
+            </div>
+            <button
+              className="btn btn-primary btn-sm no-print"
+              style={{ marginTop: 10 }}
+              disabled={courts.length === 0}
+              onClick={() => dispatch({ type: 'AUTO_SCHEDULE', startTime: settings.startTime })}
+            >
+              ↻ Auto-Assign Courts
+            </button>
+            <div className="setting-desc" style={{ marginTop: 6 }}>
+              Matches are assigned automatically as courts free up. Use this to rebalance all waiting matches.
             </div>
           </div>
         </div>

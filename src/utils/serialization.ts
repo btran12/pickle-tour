@@ -3,6 +3,7 @@ import type {
   TournamentState, WireState, Match, Team, ByeTeam, RosterPlayer,
   SerializedMatch, BracketRound, Settings,
 } from '../types'
+import { fillCourtAssignments } from './courts'
 
 // ─── Serialize (state → wire) ────────────────────────
 
@@ -164,7 +165,7 @@ export function hydrateState(current: TournamentState, wire: WireState): Tournam
 
   const thirdPlaceMatch = wire.thirdPlaceMatchId ? (matchById[wire.thirdPlaceMatchId] ?? null) : null
 
-  return {
+  const next: TournamentState = {
     ...current,
     tType: wire.tType ?? current.tType,
     bMethod: wire.bMethod ?? current.bMethod,
@@ -188,4 +189,8 @@ export function hydrateState(current: TournamentState, wire: WireState): Tournam
     // Viewers open spectator on first load
     activePage: current.role === 'viewer' ? current.activePage : current.activePage,
   }
+
+  // Older tournaments may not have court assignments yet — fill them in so
+  // every playable match shows a court after loading.
+  return { ...next, schedule: fillCourtAssignments(next) }
 }

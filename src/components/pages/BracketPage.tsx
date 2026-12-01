@@ -2,12 +2,12 @@ import { Fragment, useState } from 'react'
 import { useTournament } from '../../context/TournamentContext'
 import { useModal } from '../../context/ModalContext'
 import { MatchCard } from '../shared/MatchCard'
-import { computeStandings, matchScoreDisplay, getTeamDisplayName, quickWinGames, scoringForMatch, scoringForStage, TIEBREAK_LEGEND } from '../../utils/scoring'
+import { computeStandings, matchScoreDisplay, getTeamDisplayName, quickWinGames, scoringForMatch, scoringForStage, TIEBREAK_LEGEND, fmtTime } from '../../utils/scoring'
 import type { Team } from '../../types'
 
 export function BracketPage() {
   const { state, dispatch } = useTournament()
-  const { openScore } = useModal()
+  const { openScore, openAssignCourt } = useModal()
   const { bracketRounds, bracketMatches, thirdPlaceMatch, bracketSeedGroups, groups, rrMatches, settings } = state
   // On phones the standings cards push the bracket far below the fold.
   const [showGroups, setShowGroups] = useState(() => window.innerWidth > 640)
@@ -16,6 +16,9 @@ export function BracketPage() {
   const champ = fin?.status === 'done' ? (fin.winner as Team | null) : null
   const runnerUp = fin?.status === 'done' ? (fin.loser as Team | null) : null
   const tp = thirdPlaceMatch
+  const tpSc = tp ? state.schedule[tp.id] : undefined
+  const tpCourt = tpSc ? state.courts.find(c => c.id === tpSc.courtId) : null
+  const tpCanChangeCourt = state.role === 'admin' && state.courts.length > 1 && tp?.status !== 'done'
   const third = tp?.status === 'done' ? (tp.winner as Team | null) : null
   const tournamentDone = !!champ && (!tp || tp.status === 'done')
 
@@ -205,6 +208,9 @@ export function BracketPage() {
                       const hasScore = m.games.length > 0
                       const canScore = !isDone && tA && tB && !tA.isBye && !tB.isBye
                       const canOpenModal = !state.testingMode && tA && tB && !tA.isBye && !tB.isBye
+                      const sc = state.schedule[m.id]
+                      const court = sc ? state.courts.find(c => c.id === sc.courtId) : null
+                      const canChangeCourt = state.role === 'admin' && state.courts.length > 1 && !isDone
                       
                       const handleQuickScore = (teamId: number) => {
                         if (!canScore || !state.testingMode) return
@@ -253,6 +259,19 @@ export function BracketPage() {
                                 : tB ? <span className="bracket-team-name"><span className="bracket-team-text" title={getTeamDisplayName(tB)}>{getTeamDisplayName(tB)}</span>{groupBadge(tB)}</span> : <span style={{ color: 'var(--text3)' }}>TBD</span>}
                               {hasScore && <span className="bracket-slot-score">{getScore(m, 'B')}</span>}
                             </div>
+                            {court && (
+                              <div className="bracket-court-row">
+                                <span className="bracket-court-badge">🏟 {court.name}</span>
+                                {sc?.time && <span className="bracket-court-time">{fmtTime(sc.time)}</span>}
+                                {canChangeCourt && (
+                                  <button
+                                    className="bracket-court-edit no-print"
+                                    title="Change court"
+                                    onClick={e => { e.stopPropagation(); openAssignCourt(m.id) }}
+                                  >✏</button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       )
@@ -324,6 +343,19 @@ export function BracketPage() {
                           </div>
                         )
                       })}
+                      {tpCourt && (
+                        <div className="bracket-court-row">
+                          <span className="bracket-court-badge">🏟 {tpCourt.name}</span>
+                          {tpSc?.time && <span className="bracket-court-time">{fmtTime(tpSc.time)}</span>}
+                          {tpCanChangeCourt && (
+                            <button
+                              className="bracket-court-edit no-print"
+                              title="Change court"
+                              onClick={e => { e.stopPropagation(); openAssignCourt(tp.id) }}
+                            >✏</button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

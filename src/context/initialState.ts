@@ -15,6 +15,7 @@ export const initialState: TournamentState = {
     thirdBestOf: 3,
     numGroups: 2,
     matchDuration: 20,
+    startTime: '09:00',
   },
   teams: [],
   players: [],

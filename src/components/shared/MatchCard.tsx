@@ -13,10 +13,11 @@ interface MatchCardProps {
 
 export function MatchCard({ match, matchType, bestOf, is3rdPlace, testingMode }: MatchCardProps) {
   const { state, dispatch } = useTournament()
-  const { openScore } = useModal()
+  const { openScore, openAssignCourt } = useModal()
   const isDone = match.status === 'done'
   const sc = state.schedule[match.id]
   const court = sc ? state.courts.find(c => c.id === sc.courtId) : null
+  const canChangeCourt = state.role === 'admin' && state.courts.length > 1 && !isDone
   const scoring = scoringForMatch(match, state.settings, state.bracketRounds.length)
   const sd = matchScoreDisplay(match, bestOf, scoring.winScore, scoring.winBy2)
   const teamA = match.teamA as Team | null
@@ -40,7 +41,17 @@ export function MatchCard({ match, matchType, bestOf, is3rdPlace, testingMode }:
       <div className="match-header">
         <div className="flex-row" style={{ gap: 5, flexWrap: 'wrap' }}>
           <span className="match-label">{is3rdPlace ? '🥉 3rd Place · ' : ''}Best of {bestOf}</span>
-          {court && <span className="court-badge">{court.name}</span>}
+          {court && (canChangeCourt ? (
+            <button
+              className="court-badge court-badge-btn no-print"
+              title="Change court"
+              onClick={() => openAssignCourt(match.id)}
+            >
+              🏟 {court.name} ✎
+            </button>
+          ) : (
+            <span className="court-badge">🏟 {court.name}</span>
+          ))}
           {sc?.time && <span className="time-badge">{fmtTime(sc.time)}</span>}
         </div>
         <div className="match-meta">

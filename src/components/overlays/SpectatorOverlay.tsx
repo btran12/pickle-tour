@@ -171,6 +171,8 @@ export function SpectatorOverlay({ forceOpen, onClose }: Props) {
                           const winner = m.winner as Team | null
                           const scoring = scoringForMatch(m, settings, totalBracketRounds)
                           const sd = matchScoreDisplay(m, m.bestOf ?? settings.sfBestOf, scoring.winScore, scoring.winBy2)
+                          const sc = schedule[m.id]
+                          const court = sc ? courts.find(c => c.id === sc.courtId) : null
                           return (
                             <div key={m.id} className="spectator-bracket-match-card" style={{ margin: 6, background: 'var(--surface2)', border: `1.5px solid ${isDone ? 'var(--accent)' : 'var(--border)'}`, borderRadius: 'var(--r)', overflow: 'hidden' }}>
                               {[{ team: tA, score: sd ? String(sd.scoreA) : '' }, { team: tB, score: sd ? String(sd.scoreB) : '' }].map(({ team: t, score }, idx) => {
@@ -182,6 +184,12 @@ export function SpectatorOverlay({ forceOpen, onClose }: Props) {
                                   </div>
                                 )
                               })}
+                              {court && (
+                                <div style={{ padding: '4px 11px', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontFamily: "'DM Mono',monospace", color: 'var(--purple)', background: 'var(--surface3)' }}>
+                                  🏟 {court.name}
+                                  {sc?.time && <span style={{ color: 'var(--text3)' }}>· {fmtTime(sc.time)}</span>}
+                                </div>
+                              )}
                             </div>
                           )
                         })}

@@ -1,13 +1,14 @@
 import type {
   TournamentState, Team, Match, MatchType, HistoryEntry, RosterPlayer, Player,
   WireState, TournamentType, BracketMethod, Page, WsStatus, Role, Settings,
-  StageKey,
+  StageKey, ScheduleEntry,
 } from '../types'
 import { DEFAULT_STAGE_SCORING, S_CONSTRAINTS, ODD_ONLY } from '../types'
 import { initialState } from './initialState'
 import { computeStandings, gameWin, scoringForMatch, scoringForStage } from '../utils/scoring'
 import { buildBracket, rebuildBracketRounds } from '../utils/bracket'
 import { hydrateState } from '../utils/serialization'
+import { fillCourtAssignments, pruneSchedule, rebuildCourtSchedule } from '../utils/courts'
 
 // ─── Action Types ────────────────────────────────────
 
@@ -27,7 +28,7 @@ export type Action =
   | { type: 'SET_TTYPE'; value: TournamentType }
   | { type: 'SET_BMETHOD'; value: BracketMethod }
   | { type: 'ADJ_SETTING'; key: keyof Settings; delta: number }
-  | { type: 'SET_SETTING'; key: keyof Settings; value: number | boolean }
+  | { type: 'SET_SETTING'; key: keyof Settings; value: number | boolean | string }
   | { type: 'ADJ_STAGE_SETTING'; stage: StageKey; key: 'winScore'; delta: number }
   | { type: 'SET_STAGE_SETTING'; stage: StageKey; key: 'winScore' | 'winBy2'; value: number | boolean }
   // Teams
@@ -461,35 +462,28 @@ export function reducer(state: TournamentState, action: Action): TournamentState
     // ── Courts ───────────────────────────────────────
     case 'ADD_COURT': {
       const court = { id: state._cid, name: action.name }
-      return { ...state, courts: [...state.courts, court], _cid: state._cid + 1 }
+      const next: TournamentState = { ...state, courts: [...state.courts, court], _cid: state._cid + 1 }
+      // Spread waiting matches across the new court as well.
+      return { ...next, schedule: rebuildCourtSchedule(next) }
     }
 
     case 'REMOVE_COURT': {
-      const schedule = { ...state.schedule }
-      Object.keys(schedule).forEach(mid => {
-        if (schedule[Number(mid)]?.courtId === action.id) delete schedule[Number(mid)]
-      })
-      return { ...state, courts: state.courts.filter(c => c.id !== action.id), schedule }
+      const courts = state.courts.filter(c => c.id !== action.id)
+      const schedule: Record<number, ScheduleEntry> = {}
+      for (const mid in state.schedule) {
+        const entry = state.schedule[Number(mid)]
+        if (entry.courtId !== action.id) schedule[Number(mid)] = entry
+      }
+      const next: TournamentState = { ...state, courts, schedule }
+      return { ...next, schedule: rebuildCourtSchedule(next) }
     }
 
     case 'AUTO_SCHEDULE': {
-      const matches = allMatchesFlat(state).filter(m => m.status !== 'done')
-      const sp = action.startTime.split(':')
-      let baseMin = parseInt(sp[0]) * 60 + parseInt(sp[1])
-      const dur = state.settings.matchDuration
-      const courtSlots: Record<number, number> = {}
-      state.courts.forEach(c => { courtSlots[c.id] = 0 })
-      const schedule = { ...state.schedule }
-      matches.forEach((m, i) => {
-        const court = state.courts[i % state.courts.length]
-        const slot = courtSlots[court.id]
-        const t = baseMin + slot * dur
-        const h = Math.floor((t / 60) % 24).toString().padStart(2, '0')
-        const mn = (t % 60).toString().padStart(2, '0')
-        schedule[m.id] = { courtId: court.id, time: `${h}:${mn}` }
-        courtSlots[court.id]++
-      })
-      return { ...state, schedule }
+      const next: TournamentState = {
+        ...state,
+        settings: { ...state.settings, startTime: action.startTime },
+      }
+      return { ...next, schedule: rebuildCourtSchedule(next) }
     }
 
     case 'ASSIGN_COURT': {
@@ -518,7 +512,8 @@ export function reducer(state: TournamentState, action: Action): TournamentState
       // Drop court assignments that belonged to a previous round-robin set.
       const schedule = { ...state.schedule }
       Object.values(state.rrMatches).flat().forEach(m => { delete schedule[m.id] })
-      return { ...base, rrMatches, schedule, _mid: mid, activePage: 'roundrobin' }
+      const next: TournamentState = { ...base, rrMatches, schedule, _mid: mid, activePage: 'roundrobin' }
+      return { ...next, schedule: fillCourtAssignments(next) }
     }
 
     // ── Score ────────────────────────────────────────
@@ -568,11 +563,13 @@ export function reducer(state: TournamentState, action: Action): TournamentState
         const entry = (updated as Match & { _historyEntry?: HistoryEntry })?._historyEntry
         // clean up internal marker
         for (const gi in newRR) newRR[gi] = newRR[gi].map(m => { const { _historyEntry: _, ...rest } = m as Match & { _historyEntry?: HistoryEntry }; return rest })
-        return autoGenerateBracket({
+        const scored = autoGenerateBracket({
           ...state,
           rrMatches: newRR,
           history: entry ? [...state.history, entry] : state.history,
         })
+        // The finished game frees its court; pick up the next waiting match.
+        return { ...scored, schedule: fillCourtAssignments(scored) }
       } else {
         // Bracket: apply score then advance winner
         let bracketMatches = state.bracketMatches.map(applyToMatch)
@@ -605,7 +602,12 @@ export function reducer(state: TournamentState, action: Action): TournamentState
           }
         }
         const bracketRounds = rebuildBracketRounds(bracketMatches)
-        return { ...state, bracketMatches, bracketRounds, thirdPlaceMatch, history: entry ? [...state.history, entry] : state.history }
+        const next: TournamentState = {
+          ...state, bracketMatches, bracketRounds, thirdPlaceMatch,
+          history: entry ? [...state.history, entry] : state.history,
+        }
+        // A result can make the next bracket round playable — give it a court.
+        return { ...next, schedule: fillCourtAssignments(next) }
       }
     }
 
@@ -833,10 +835,13 @@ function generateBracketState(state: TournamentState, navigate: boolean): Tourna
   const padded: (Team | null)[] = [...seeds]
   while (!isPow2(padded.length)) padded.push(null)
   const { bracketMatches, bracketRounds, thirdPlaceMatch, _mid } = buildBracket(padded, state._mid, state.settings)
-  return {
+  const next: TournamentState = {
     ...state, bracketMatches, bracketRounds, thirdPlaceMatch, bracketSeedGroups: seedGroups,
     _mid, activePage: navigate ? 'bracket' : state.activePage, confettiShown: false,
   }
+  // First-round matches are playable immediately; later rounds get a court as
+  // soon as their teams are decided. Drop entries for the previous bracket.
+  return { ...next, schedule: fillCourtAssignments(next, pruneSchedule(next)) }
 }
 
 function roundRobinComplete(state: TournamentState): boolean {
